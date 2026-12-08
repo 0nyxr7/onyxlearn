@@ -3,6 +3,8 @@ name = "onyxlearn"
 version = "0.1.0"
 edition = "2021"
 description = "ONYXLEARN — a futuristic terminal stopwatch & study tracker"
+repository = "https://github.com/0nyxr7/onyxlearn"
+readme = "README.md"
 
 [dependencies]
 ratatui = "0.29"

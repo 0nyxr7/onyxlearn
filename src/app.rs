@@ -79,6 +79,8 @@ pub struct App {
     pub typing: bool,
     pub status: String,
     pub should_quit: bool,
+    /// Task waiting for a second `x` press before it is deleted.
+    pending_delete: Option<u32>,
 }
 
 impl App {
@@ -93,6 +95,7 @@ impl App {
             typing: false,
             status: "welcome to onyxlearn · press ? for help".into(),
             should_quit: false,
+            pending_delete: None,
         }
     }
 
@@ -232,15 +235,24 @@ impl App {
             self.msg("stop the active session before deleting it");
             return;
         }
-        let before = self.store.tasks.len();
-        self.store.tasks.retain(|t| t.id != id);
-        if self.store.tasks.len() == before {
+        if !self.store.remove_task(id) {
             self.msg(format!("no task #{id}"));
             return;
         }
         self.move_sel(0);
         self.persist();
         self.msg(format!("removed #{id}"));
+    }
+
+    /// First `x` arms the delete, second `x` on the same task confirms it.
+    fn request_delete(&mut self, id: u32) {
+        if self.pending_delete == Some(id) {
+            self.pending_delete = None;
+            self.remove_task(id);
+        } else {
+            self.pending_delete = Some(id);
+            self.msg(format!("press x again to delete #{id}"));
+        }
     }
 
     fn next_view(&mut self) {
@@ -277,6 +289,11 @@ impl App {
             return;
         }
 
+        // Any key other than a repeat `x` cancels a pending delete.
+        if key.code != KeyCode::Char('x') {
+            self.pending_delete = None;
+        }
+
         match key.code {
             KeyCode::Char(':') | KeyCode::Char('/') => {
                 self.typing = true;
@@ -284,7 +301,13 @@ impl App {
             }
             KeyCode::Char(' ') => self.toggle_run(),
             KeyCode::Char('s') => self.stop(),
-            KeyCode::Char('f') => self.view = View::Focus,
+            KeyCode::Char('f') => {
+                self.view = if self.view == View::Focus {
+                    View::Dashboard
+                } else {
+                    View::Focus
+                };
+            }
             KeyCode::Char('?') => self.view = View::Help,
             KeyCode::Char('t') => self.theme = self.theme.next(),
             KeyCode::Char('q') => self.should_quit = true,
@@ -304,7 +327,7 @@ impl App {
             }
             KeyCode::Char('x') if self.view == View::Tasks => {
                 if let Some(id) = self.selected_id() {
-                    self.remove_task(id);
+                    self.request_delete(id);
                 }
             }
             _ => {}
